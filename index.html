@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Parth Borole</title>
+<meta property="og:title" content="Parth Borole">
+<meta property="og:description" content="A portfolio set in a 3D racing garage.">
+<meta property="og:image" content="https://boroleparth.github.io/Portfolio/preview.jpg">
+<meta name="theme-color" content="#060d22">
+<meta name="description" content="Parth Borole's portfolio, set in a 3D racing garage. Open the parts of the car to see the projects, or pick your tyres and go racing.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:ital,wght@0,800;0,900;1,900&family=Sofia+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0d1a3d;--paper:#f6f7fb;--red:#d0141c;--blue:#2f6bff;--head:"Sofia Sans Extra Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{overflow:hidden;background:#060d22;color:var(--paper);font:17px/1.45 "Sofia Sans",system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:0}
+canvas.hit{cursor:pointer}canvas:active{cursor:grabbing}
+button,.go{font:700 16px/1 "Sofia Sans",system-ui,sans-serif;color:var(--ink);background:var(--paper);border:0;border-radius:4px;min-height:44px;padding:0 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+button:hover,.go:hover{background:#fff}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.main{background:var(--red);color:#fff}.main:hover{background:#e8272f}
+
+/* Dots. Each holds its own bubble, so the pointer can travel from dot to bubble without losing it. */
+#pins button{position:fixed;left:-20px;top:-20px;width:40px;height:40px;min-height:0;padding:0;background:none;border-radius:50%;will-change:transform}
+#pins button.on{z-index:3}
+#pins button::before{content:"";position:absolute;left:14px;top:14px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #15181d80,0 1px 5px #000a;transition:transform .25s,background .25s,box-shadow .25s}
+#pins button.on::before{background:var(--red);transform:scale(1.15);box-shadow:0 0 0 3px #fff,0 1px 6px #000a}
+.tag{position:absolute;width:max-content;left:50%;bottom:26px;padding-bottom:22px;translate:calc(-50% + var(--dx,0px)) 0;pointer-events:none;visibility:hidden;transition:visibility 0s .22s;filter:drop-shadow(0 6px 12px #0009);text-align:left;color:#fff}
+.on .tag{visibility:visible;pointer-events:auto;transition-delay:0s}
+.under .tag{bottom:auto;top:26px;padding:22px 0 0}
+.tag::after{content:"";position:absolute;left:calc(50% - var(--dx,0px) - 1px);bottom:4px;width:2px;height:18px;background:#c4c9d0;transform:scaleY(0);transform-origin:bottom;transition:transform .14s}
+.under .tag::after{bottom:auto;top:4px;transform-origin:top}
+.on .tag::after{transform:none}
+.in{display:block;white-space:nowrap;--from:calc(50% - var(--dx,0px)) 100%}
+.under .in{--from:calc(50% - var(--dx,0px)) 0%}
+.in span{display:block}
+
+/* Each object's bubble borrows its look from the object. */
+/* Steering wheel: shift lights run across the top of its screen. */
+[data-bubble=wheel] .in{background:linear-gradient(#4b5058,#33373d);border-radius:12px;padding:8px 9px 9px;transform-origin:var(--from);transform:scale(.3);opacity:0;transition:transform .2s ease-in,opacity .18s}
+[data-bubble=wheel].on .in{transform:none;opacity:1;transition:transform .34s cubic-bezier(.2,1.2,.4,1) .06s,opacity .14s .06s}
+[data-bubble=wheel] .leds{display:flex;gap:5px;justify-content:center;margin-bottom:7px}
+.leds i{width:8px;height:8px;border-radius:50%;background:#1d2024}
+[data-bubble=wheel].on .leds i{animation:lamp .01s calc(.22s + var(--n)*.045s) forwards}
+@keyframes lamp{to{background:var(--c);box-shadow:0 0 6px var(--c)}}
+[data-bubble=wheel] .in{display:grid;grid-template-columns:auto 1fr;column-gap:0}
+[data-bubble=wheel] .leds{grid-column:1/-1}
+[data-bubble=wheel] .code{grid-row:2/4;background:#101215;border-radius:6px 0 0 6px;font:900 30px/1 var(--head);padding:13px 4px 0 12px;color:#aeb5bf}
+[data-bubble=wheel] .name{background:#101215;border-radius:0 6px 0 0;padding:8px 16px 0 10px;font:600 14px/1.1 "Sofia Sans",sans-serif;color:#c3c9d1}
+[data-bubble=wheel] .what{background:#101215;border-radius:0 0 6px 0;padding:1px 16px 8px 10px;font:900 26px/1 var(--head)}
+
+/* Car parts: a bolted carbon plate that opens from the middle. */
+[data-bubble=carbon] .in{position:relative;padding:12px 32px 11px;text-align:center;clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% calc(100% - 12px),calc(100% - 12px) 100%,12px 100%,0 calc(100% - 12px),0 12px);transform:scaleX(0);transition:transform .2s ease-in;
+  background:linear-gradient(115deg,#fff0 35%,#ffffff2e 50%,#fff0 65%),repeating-conic-gradient(#3e4249 0 25%,#50555d 0 50%) 0 0/6px 6px}
+[data-bubble=carbon].on .in{transform:none;transition:transform .36s cubic-bezier(.2,.9,.2,1) .08s}
+[data-bubble=carbon] .name{font:900 28px/1 var(--head)}[data-bubble=carbon] .what{font:600 15px/1.2 "Sofia Sans",sans-serif;color:#e2e6eb}
+[data-bubble=carbon] .name,[data-bubble=carbon] .what{opacity:0;transition:opacity .08s;text-shadow:0 1px 3px #000}
+[data-bubble=carbon].on .name,[data-bubble=carbon].on .what{opacity:1;transition:opacity .25s .3s}
+.bolts i{position:absolute;width:8px;height:8px;border-radius:50%;background:radial-gradient(#3a3e45 28%,#c9ced6 34%,#8b9199);top:50%;margin-top:-4px}.bolts i:first-child{left:11px}.bolts i:last-child{right:11px}
+
+/* Helmet: a tinted visor that snaps shut, then catches the light. */
+[data-bubble=visor] .in{position:relative;overflow:hidden;padding:17px 40px 14px;text-align:center;border-radius:46px/30px 30px 44px 44px;background:linear-gradient(#a4aab3 0 7px,#5d636c 7px,#30343a 38%,#1b1d21 62%,#434850);box-shadow:inset 0 0 0 2px #7d838c;transform-origin:50% 0;transform:perspective(420px) rotateX(82deg);opacity:0;transition:transform .2s ease-in,opacity .16s .06s}
+[data-bubble=visor].on .in{transform:perspective(420px) rotateX(0);opacity:1;transition:transform .38s cubic-bezier(.3,1.4,.5,1) .08s,opacity .08s .08s}
+[data-bubble=visor] .name{font:600 14px/1.1 "Sofia Sans",sans-serif;color:#d3d8df}[data-bubble=visor] .what{font:900 28px/1.05 var(--head)}
+[data-bubble=visor] .glint{position:absolute;inset:0;background:linear-gradient(110deg,#fff0 40%,#ffffff70 49%,#ffffff26 54%,#fff0 60%);translate:-100% 0}
+[data-bubble=visor].on .glint{translate:100% 0;transition:translate .8s ease-out .34s}
+
+/* Screens: a monitor that switches on and draws a trace. */
+[data-bubble=monitor] .in{position:relative;padding:14px 22px 34px;background:linear-gradient(#ffffff12 1px,#fff0 1px) 0 6px/100% 14px,linear-gradient(90deg,#ffffff12 1px,#fff0 1px) 6px 0/22px 100%,#17191d;border:6px solid #6b717a;border-radius:6px;transform-origin:var(--from);transform:scale(.7,.03);opacity:0;transition:transform .16s ease-in,opacity .12s .06s}
+[data-bubble=monitor].on .in{transform:none;opacity:1;transition:transform .3s cubic-bezier(.2,.9,.2,1) .08s,opacity .05s .08s}
+[data-bubble=monitor] .name{font:600 14px/1.1 "Sofia Sans",sans-serif;color:#c3c9d1}[data-bubble=monitor] .what{font:900 28px/1.05 var(--head)}
+[data-bubble=monitor] svg{position:absolute;left:0;bottom:5px;width:100%;height:26px;fill:none;stroke:#dfe3e9;stroke-width:2;stroke-dasharray:1;stroke-dashoffset:1}
+[data-bubble=monitor] path{vector-effect:non-scaling-stroke}
+[data-bubble=monitor].on svg{stroke-dashoffset:0;transition:stroke-dashoffset 1.1s linear .3s}
+
+/* Headset: a radio panel whose voice bars move as if someone just keyed the mic. */
+[data-bubble=radio] .in{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:16px;padding:11px 22px 11px 14px;background:linear-gradient(#646a73,#3b3f46);border-radius:28px 28px 28px 6px;clip-path:inset(0 100% 0 0 round 28px);transition:clip-path .2s ease-in}
+[data-bubble=radio].on .in{clip-path:inset(0 0 0 0 round 0px);transition:clip-path .4s cubic-bezier(.2,.8,.2,1) .08s}
+[data-bubble=radio] .bars{grid-row:1/3;display:flex;gap:3px;align-items:center;height:42px;padding:0 12px;background:#1b1d21;border-radius:21px}
+.bars i{width:4px;height:calc(var(--h)*30px);border-radius:2px;background:#dfe3e9}
+[data-bubble=radio].on .bars i{animation:voice .34s calc(.2s + var(--n)*.05s) ease-in-out 5 alternate}
+@keyframes voice{from{transform:scaleY(.2)}to{transform:scaleY(1.15)}}
+[data-bubble=radio] .name{align-self:end;font:600 14px/1.1 "Sofia Sans",sans-serif;color:#eceff3}[data-bubble=radio] .what{align-self:start;font:900 28px/1.05 var(--head)}
+.open #pins,[data-race] #pins,[data-seat] #pins{display:none}
+
+/* The driver's seat. The buttons are drawn on the 3D steering wheel; these sit invisibly on top of them. */
+#seat,#seatbar{display:none}
+[data-seat=sat]:not([data-race]) #seat{display:block}
+#seat button{position:fixed;left:0;top:0;min-height:0;padding:0;background:none;border-radius:50%}
+[data-seat] #bar{display:none}
+[data-seat=sat]:not([data-race]):not(.open) #seatbar{display:flex}
+#seatbar{position:fixed;left:0;right:0;bottom:0;padding:16px 20px;gap:8px;align-items:center;pointer-events:none}#seatbar button{pointer-events:auto}#seatbar p{margin:0 auto 0 0;text-shadow:0 1px 4px #000}
+#cut{position:fixed;inset:0;background:#060d22;opacity:0;pointer-events:none}#cut.run{animation:cut .55s ease-in}@keyframes cut{0%,25%{opacity:1}to{opacity:0}}
+
+/* Tyre rack: a tyre that rolls in and carries the label with it. */
+[data-bubble=tyre] .in{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:14px;padding:7px 26px 7px 7px;border-radius:40px;background:linear-gradient(#5a6069,#363a41);transform:translateX(-46px);opacity:0;transition:transform .2s ease-in,opacity .16s}
+[data-bubble=tyre].on .in{transform:none;opacity:1;transition:transform .42s cubic-bezier(.2,.9,.2,1) .08s,opacity .12s .08s}
+.ring{grid-row:1/3;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle,#c9ced6 0 5px,#4a4f57 5.5px 15px,#17191d 15.5px 18px,#fff0 18.5px),conic-gradient(#e6e9ed 0 70deg,#1b1d21 0 180deg,#e6e9ed 0 250deg,#1b1d21 0);box-shadow:inset 0 0 0 5px #1b1d21;rotate:-300deg}
+[data-bubble=tyre].on .ring{rotate:20deg;transition:rotate .6s cubic-bezier(.2,.8,.2,1) .08s}
+[data-bubble=tyre] .name{align-self:end;font:600 14px/1.1 "Sofia Sans",sans-serif;color:#eceff3}[data-bubble=tyre] .what{align-self:start;font:900 28px/1.05 var(--head)}
+
+#bar{position:fixed;left:0;bottom:0;padding:16px 20px;pointer-events:none}
+#tip{margin:0;text-shadow:0 1px 6px #001c}
+
+/* The menu: three dashes at the top left that open a column of buttons. */
+#dashes{position:fixed;left:20px;top:20px;z-index:5;width:48px;height:48px;padding:0;flex-direction:column;gap:5px;background:#0d1a3de0}
+#dashes:hover{background:#1b3474}
+#dashes i{width:22px;height:3px;border-radius:2px;background:#fff;transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .15s}
+[aria-expanded=true] i:nth-child(1){transform:translateY(8px) rotate(45deg)}[aria-expanded=true] i:nth-child(2){opacity:0}[aria-expanded=true] i:nth-child(3){transform:translateY(-8px) rotate(-45deg)}
+#menu{position:fixed;left:20px;top:78px;z-index:5;width:226px;max-height:calc(100dvh - 98px);overflow:auto;padding:8px;background:#0d1a3df2;border-radius:6px;box-shadow:0 14px 40px #0008;visibility:hidden;opacity:0;transform:translateX(-24px);transition:transform .2s ease-in,opacity .16s,visibility 0s .2s}
+#dashes[aria-expanded=true]+#menu{visibility:visible;opacity:1;transform:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .16s}
+#menu>div{display:grid;gap:6px}
+#menu button{justify-content:flex-start;background:#1b3474;color:var(--paper)}#menu button:hover{background:#27479a}
+#menu .main{background:var(--red)}#menu .main:hover{background:#e8272f}
+#menu #list{display:none}
+.open :is(#dashes,#menu),[data-race] :is(#dashes,#menu),[data-seat] :is(#dashes,#menu){display:none}
+.open #bar{display:none}
+
+#card{position:fixed;right:24px;top:50%;translate:0 -50%;width:348px;background:var(--paper);color:var(--ink);border-radius:6px;padding:24px;box-shadow:0 18px 50px #0007}
+#card[hidden]{display:none}
+#card p{margin:0}
+#card .part{font-weight:600}
+#card h1{font:900 56px/.92 var(--head);margin:6px 0 12px;overflow-wrap:anywhere;outline:0}
+#card .note{margin-top:10px;color:#4c5874;font-size:15px}
+#card .go{margin-top:20px;width:100%}
+#card nav{display:flex;gap:8px;margin-top:10px}
+#card nav button{flex:1;background:#dfe4f1}#card nav button:hover{background:#cdd5e8}
+/* The race: a panel for the choices and the result, and a strip while it runs. */
+#race,#run{display:none}
+[data-race] #bar{display:none}
+[data-race=choose] #race,[data-race=result] #race{display:block}
+#race{position:fixed;right:24px;top:50%;translate:0 -50%;width:348px;max-height:calc(100dvh - 24px);overflow:auto;background:var(--paper);color:var(--ink);border-radius:6px;padding:24px;box-shadow:0 18px 50px #0007}
+[data-race=choose] .done,[data-race=result] .choose{display:none}
+#race h1{font:900 56px/.92 var(--head);margin:0 0 10px;outline:0}#race p{margin:0}
+#race fieldset{border:0;padding:0;margin:16px 0 0}#race legend,#race .lap{font-weight:700;padding:0}
+.sets{display:flex;gap:6px;margin:6px 0 4px}
+.set{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border-radius:4px;background:#dfe4f1;font-weight:600;font-size:16px;cursor:pointer;position:relative}
+.set input{position:absolute;inset:0;opacity:0;margin:0;cursor:inherit}
+.set i{width:18px;height:18px;border-radius:50%;border:4px solid var(--t);outline:3px solid #1b1d21;background:#1b1d21;margin:3px}
+.S{--t:#ff3b43}.M{--t:#f2c21a}.H{--t:#fff}
+.set:has(:checked){background:var(--ink);color:#fff}.set:has(:disabled){opacity:.4;cursor:default}.set:has(:focus-visible){outline:3px solid var(--blue);outline-offset:2px}
+#race .say{color:#4c5874;font-size:15px}
+#race .lap{display:block;margin-top:16px}#pitlap{width:100%;height:32px;margin:0;accent-color:var(--red);cursor:pointer}
+#race button{width:100%;margin-top:10px;background:#dfe4f1;white-space:normal}#race button:hover{background:#cdd5e8}
+#race .main{background:var(--red)}#race .main:hover{background:#e8272f}
+#race .up{font-weight:600}#race .done h1{font-size:104px;margin:4px 0 8px}#race .done .main{margin-top:20px}
+[data-race=launch] #run,[data-race=race] #run,[data-race=pit] #run,[data-race=return] #run{display:flex}
+#run{position:fixed;left:0;right:0;bottom:0;padding:16px 20px;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+#run .now{display:none;white-space:pre-wrap;margin:0;font-weight:700}
+#wait{position:fixed;inset:0;display:grid;place-content:center;background:#060d22;font:900 40px/1 var(--head);transition:opacity .5s}
+#wait.done{opacity:0;pointer-events:none}
+.flat{overflow:auto}.flat canvas,.flat #pins,.flat #tip,.flat #race,.flat #run,.flat #seat,.flat #seatbar,.flat #views,.flat #dashes,.flat #wait{display:none}
+.flat:not(.open) #menu{display:block;visibility:visible;opacity:1;transform:none;top:20px}.flat #menu #list{display:grid}
+
+@media(max-width:760px){
+  #tip{display:none}
+  #dashes{left:12px;top:12px}#menu{left:12px;top:70px;max-height:calc(100dvh - 82px)}#menu #list{display:grid;margin-top:14px}
+  #card{left:0;right:0;top:auto;bottom:0;translate:none;width:auto;border-radius:10px 10px 0 0;padding:18px 18px 16px}
+  #seatbar{flex-wrap:wrap;padding:10px 12px}#seatbar p{width:100%;text-align:center;font-size:15px}#seatbar button{flex:1}
+  #race{left:0;right:0;top:auto;bottom:0;translate:none;width:auto;max-height:66dvh;border-radius:10px 10px 0 0;padding:16px 18px}
+  #race h1{font-size:40px;margin-bottom:4px}#race .done h1{font-size:72px;margin:0 0 4px}#race fieldset,#race .lap{margin-top:10px}.set{min-height:44px}
+  #run{background:#060d22;padding:12px;gap:8px}#run .now{display:block;width:100%;text-align:center;font-size:18px}#run button{flex:1;padding:0 8px;font-size:15px}
+  #card h1{font-size:44px;margin-bottom:6px}#card .go{margin-top:14px}
+}
+@media(prefers-reduced-motion:reduce){#wait,#menu,#dashes i,.tag,.tag *,.ring,.tag::after,#pins button::before{transition:none!important}.on .leds i{animation-delay:0s!important}.on .bars i{animation:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"}}</script>
+</head><body>
+<canvas tabindex="-1" aria-label="3D garage. Every part in it is also a button on this page."></canvas>
+<div id="pins"></div>
+<div id="seat"></div>
+<div id="cut"></div>
+<div id="bar">
+  <p id="tip">Drag to look around. Scroll to zoom. Hover over a dot, then click.</p>
+</div>
+<button id="dashes" aria-label="Menu" aria-expanded="false" aria-controls="menu"><i></i><i></i><i></i></button>
+<nav id="menu" aria-label="Garage">
+  <div id="views"><button class="main" id="go">Go racing</button><button id="apart" aria-pressed="false">Take the car apart</button><button id="climb">Climb in</button><button data-v="front">Front</button><button data-v="side">Side</button><button data-v="top">Top</button><button data-v="rear">Rear</button></div>
+  <div id="list"></div>
+</nav>
+<section id="card" hidden aria-live="polite"><p class="part"></p><h1 tabindex="-1"></h1><p class="text"></p><p class="note"></p><a class="go main" target="_blank" rel="noopener"></a><nav><button id="prev">Previous</button><button id="next">Next</button><button id="back">Garage</button></nav></section>
+<section id="race" aria-label="Race"></section>
+<div id="run"><p class="now"></p><button class="leave">Leave the race</button><button class="main skip">Skip to result</button></div>
+<div id="seatbar"><p>Drag to look around. Press a lit button on the wheel.</p><button class="main" id="seatgo">Go racing</button><button id="out">Climb out</button></div>
+<div id="wait" role="status">Opening the garage</div>
+<script type="module" src="main.js"></script>
+</body></html>
