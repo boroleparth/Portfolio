@@ -357,25 +357,27 @@ async function start() {
     blend.material.uniforms.t.value = quick.texture; blend.material.uniforms.k.value = 1; print.material.uniforms.rush.value = rush;
     renderer.setRenderTarget(sum); blend.render(renderer); renderer.setRenderTarget(null); renderer.autoClear = auto; print.render(renderer); print.material.uniforms.rush.value = 0;
   };
-  let sharp = 1, opening = false; const resolve = d => { sharp = d; quick.setSize(Math.ceil(W * d), Math.ceil(H * d)); lap.redraw(); };
+  let sharp = 1, late = 0, opening = false; const resolve = d => { sharp = d; quick.setSize(Math.ceil(W * d), Math.ceil(H * d)); lap.redraw(); };
   openLap = async () => {
     if (opening || lap?.on) return; opening = true; const w = $('#wait'); w.textContent = 'Opening the circuit'; w.classList.remove('done');
     try {
       const { makeLap } = await import('./lap.js'); await new Promise(r => setTimeout(r, 60));
       lap ??= makeLap({ renderer, car, parts: carParts, hidden: [carParts.engine, carParts.gearbox], calm, small, draw: drawLap, size: () => ({ w: W, h: H }), cut: flash, contact: () => show(SECTIONS.findIndex(s => s.id === 'radio')),
         onLeave: focus => { orbit.enabled = !seat.on && !trip; resizeTargets(); renderer.shadowMap.needsUpdate = partsMoved = true; wake(); step(0); expose(); labels(); if (focus) $('#act').focus({ preventScroll: true }); } });
-      orbit.enabled = false; await lap.enter(); lag = 0.016; moved = 0; resolve(1); lap.paint();
+      orbit.enabled = false; await lap.enter(); lag = 0.016; moved = late = 0; resolve(1); lap.paint();
     } catch (err) { console.error(err); lap?.on && lap.leave(); stories(); }
     w.classList.add('done'); opening = false;
   };
   function lapFrame(real) {
     lap.step(Math.min(real, 0.05)); if (!lap.paint()) return;
     // Fewer pixels on slower machines, more on faster ones once the first stop shows there is room.
-    lag = lag * 0.92 + Math.min(real, 0.2) * 0.08; if (++moved < 25) return;
-    if (lag > 0.022 && sharp > 0.55) { resolve(Math.max(0.55, sharp * 0.82)); moved = 0; } else if (lag < 0.0185 && sharp === 1 && lap.mode === 'stop' && devicePixelRatio > 1) { resolve(Math.min(1.5, devicePixelRatio)); moved = 0; }
+    lag = lag * 0.92 + Math.min(real, 0.2) * 0.08; if (real > 0.021) late++; if (++moved < 25) return;
+    // A few late frames in a row of good ones look like stutter, even when the average is fine.
+    const uneven = moved >= 60 && late > 6; if (moved >= 60 && !uneven) moved = 25, late = 0;
+    if (lag > 0.022 && sharp > 0.55 || uneven && sharp > 0.7) { resolve(Math.max(lag > 0.022 ? 0.55 : 0.7, sharp * 0.82)); moved = late = 0; } else if (lag < 0.0185 && sharp === 1 && lap.mode === 'stop' && devicePixelRatio > 1) { resolve(Math.min(1.5, devicePixelRatio)); moved = 0; }
   }
-  function frame() {
-    timer.update();
+  function frame(now) {
+    timer.update(now); // the time this picture will be shown, which is steadier than the time the code runs
     if (lap?.on) { if (!opening) lapFrame(timer.getDelta()); return; }
     if (mouse && !trip) { const i = find(mouse); canvas.classList.toggle('hit', i >= 0); aim(i); mouse = null; }
     const real = timer.getDelta(), busy = step(Math.min(real, 0.05), real);

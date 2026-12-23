@@ -2,7 +2,7 @@
 // Every picture is worked out from three things: what is happening, which corner, and for how long.
 // So however fast the visitor presses keys, there is always a next picture that makes sense.
 import * as THREE from 'three';
-import { buildSpa, along, roadside, SPEED, N, STEP, STOPS } from './spa.js';
+import { buildSpa, along, roadside, SPEED, REACH, distance, placeAt, N, STOPS } from './spa.js';
 import { LINE, CORNERS } from './spa-line.js';
 import { MEMORIES, fill } from './memories.js';
 import { trackCar } from './oncar.js';
@@ -29,11 +29,11 @@ const DIVE = 1.25, SWING = 1.5, FLIGHT = 1.9, HOLD = 0.9, READY = 1.1; // second
 // The car's place on the lap after `t` seconds: the speeds of a real lap, with a start and a stop where they are needed.
 function pace(a, b, v0, v1, least = 0, most = Infinity) {
   const n = Math.round(b - a), v = Array.from({ length: n + 1 }, (_, i) => SPEED[(a + i) % N]), at = [0]; v[0] = v0; v[n] = v1;
-  for (let i = 1; i <= n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * STEP * Math.max(12, 95 - v[i - 1] * 0.7)));
-  for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * STEP * 125));
-  for (let i = 1; i <= n; i++) at.push(at[i - 1] + 2 * STEP / Math.max(1, v[i] + v[i - 1]));
+  for (let i = 1; i <= n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * REACH[(a + i - 1) % N] * Math.max(12, 95 - v[i - 1] * 0.7)));
+  for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * REACH[(a + i) % N] * 125));
+  for (let i = 1; i <= n; i++) at.push(at[i - 1] + 2 * REACH[(a + i - 1) % N] / Math.max(1, v[i] + v[i - 1]));
   const full = at[n], time = clamp(full, least, most), scale = full / time; let k = 1;
-  return { time, at(t) { t = clamp(t * scale, 0, full); if (at[k - 1] > t) k = 1; while (k < n && at[k] < t) k++; const d = at[k] - at[k - 1], u = (t - at[k - 1]) / d, p = v[k - 1], q = v[k]; return a + k - 1 + (p + q < 0.1 ? u : (p * u + (q - p) * u * u / 2) / ((p + q) / 2)); } };
+  return { time, at(t) { t = clamp(t * scale, 0, full); if (at[k - 1] > t) k = 1; while (k < n && at[k] < t) k++; const d = at[k] - at[k - 1], u = (t - at[k - 1]) / d, p = v[k - 1], q = v[k]; const x = distance(a + k - 1), y = distance(a + k); return placeAt(x + (y - x) * (p + q < 0.1 ? u : (p * u + (q - p) * u * u / 2) / ((p + q) / 2))); } };
 }
 
 // The film of a whole lap: which camera covers which stretch. Bends get a camera of their own, and long straights get two.
@@ -103,7 +103,7 @@ export function makeLap({ renderer, car, parts, hidden, calm, small, draw, size,
 
   function setCar(i) {
     const before = spot; spot = i; along(i, here);
-    const d = (i - before) * STEP; went = Math.abs(d) < 40 ? d : 0; rolled += went;
+    const d = distance(i) - distance(before); went = Math.abs(d) < 40 ? d : 0; rolled += went;
     car.position.copy(here.pos); car.position.y += 0.012; car.rotation.set(0, here.yaw, here.slope, 'YZX');
     const st = clamp(here.steer, -0.4, 0.4); parts.steering.rotation.x = -st * 2.6;
     for (const q of ['fl', 'rl', 'fr', 'rr']) { const flip = q[1] === 'r'; parts[q].rotation.set(0, (flip ? Math.PI : 0) + (q[0] === 'f' ? st : 0), (flip ? 1 : -1) * rolled / GRIP); }
@@ -209,7 +209,7 @@ export function makeLap({ renderer, car, parts, hidden, calm, small, draw, size,
   }
   // A camera on a post outside the bend: it stands still, turns with the car, and zooms.
   function post(s) {
-    if (!s.eye) { const q = { pos: new THREE.Vector3() }; along(s.bend, q); s.eye = roadside(s.bend, [-8.6, -8.6, -8.6, 0, 8.6, 0, -8.6][STOPS.findIndex(p => p.i === s.bend)]); s.eye.y = Math.max(q.pos.y, spa.ground(s.eye.x, s.eye.z)) + 2.1; }
+    if (!s.eye) { const q = { pos: new THREE.Vector3() }; along(s.bend, q); s.eye = roadside(s.bend, [-8.6, -8.6, -8.6, 0, 14, 0, -8.6][STOPS.findIndex(p => p.i === s.bend)]); s.eye.y = Math.max(q.pos.y, spa.ground(s.eye.x, s.eye.z)) + 2.1; }
     eye.copy(s.eye); look.set(here.pos.x, here.pos.y + 0.5, here.pos.z); const d = eye.distanceTo(look); Object.assign(now, { fov: clamp(2 * Math.atan(4.6 / d) / RAD * clamp(1.4 / camera.aspect, 1, 1.8), 9, 58), x: 0, y: 0, size: clamp(d * 0.8, 26, 90), calm: 0 });
   }
   // Blends from where the camera was in the world, rising on the way if asked.
@@ -231,7 +231,8 @@ export function makeLap({ renderer, car, parts, hidden, calm, small, draw, size,
     saved = { parent: car.parent, list: track.map(o => [o, o.position.clone(), o.quaternion.clone(), o.rotation.order, o.scale.clone(), o.visible]) };
     parts.steering.scale.setScalar(1); hidden.forEach(o => { o.visible = false; });
     shaded = ''; spa.scene.add(car, wear.dust); wear.on(); rolled = 0; done = false; sat = -1; mode = ''; from = null; fit(); spa.aim(camera, sky.look, 640, sky.far);
-    await renderer.compileAsync(spa.scene, camera).catch(() => {}); if (!saved) return; go('map', -1);
+    await renderer.compileAsync(spa.scene, camera).catch(() => {}); if (!saved) return;
+    along(0, here); setCar(0); solve(now, eye, look); camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; spa.aim(camera, car.position, 60); spa.warm(() => draw(spa.scene, camera, 0)); go('map', -1);
   }
   function leave(tellPage = true) {
     if (!saved) return; mode = ''; from = null; wear.off(); saved.parent.add(car);

@@ -19,7 +19,7 @@ export const STOPS = CORNERS.map(([name, x, y]) => ({ name, i: nearest(x * SCALE
 
 const at = k => STOPS[k].i;
 // Reads a smooth value for step `i` from a list with one number every few steps.
-const GAP = N / RACING.length, read = (list, i) => { const j = Math.floor(i / GAP), u = i / GAP - j, q = k => list[(j + k + list.length) % list.length]; return ((1 - u) ** 3 * q(-1) + (3 * u ** 3 - 6 * u * u + 4) * q(0) + (-3 * u ** 3 + 3 * u * u + 3 * u + 1) * q(1) + u ** 3 * q(2)) / 6; };
+const GAP = N / PACE.length, read = (list, i) => { const j = Math.floor(i / GAP), u = i / GAP - j, q = k => list[(j + k + list.length) % list.length]; return ((1 - u) ** 3 * q(-1) + (3 * u ** 3 - 6 * u * u + 4) * q(0) + (-3 * u ** 3 + 3 * u * u + 3 * u + 1) * q(1) + u ** 3 * q(2)) / 6; };
 const height = i => read(HEIGHT, i) / 10 * SCALE;
 // How fast the real car was here, in metres a second.
 export const SPEED = Float32Array.from({ length: N }, (_, i) => read(PACE, i) / 3.6);
@@ -28,18 +28,34 @@ const T = P.map((p, i) => P[wrap(i + 1)].clone().sub(P[wrap(i - 1)]).normalize()
 const bend = P.map((p, i) => { const a = T[wrap(i - 6)], b = T[wrap(i + 6)]; return a.x * b.z - a.z * b.x; });
 
 // The line the car takes: wide on the way in, close to the inside at the apex, and wide again on the way out.
-const off = Float32Array.from({ length: N }, (_, i) => read(RACING, i) / 100);
-const R = P.map((p, i) => p.clone().addScaledVector(S[i], off[i])), yaw = R.map((p, i) => { const q = R[wrap(i + 2)].clone().sub(R[wrap(i - 2)]); return Math.atan2(-q.z, q.x); });
+const off = Float32Array.from({ length: N }, (_, i) => RACING[i] / 1000);
+const R = P.map((p, i) => p.clone().addScaledVector(S[i], off[i])), yaw = R.map((p, i) => { const q = R[wrap(i + 1)].clone().sub(R[wrap(i - 1)]); return Math.atan2(-q.z, q.x); });
 for (let i = 1; i < N; i++) yaw[i] += Math.round((yaw[i - 1] - yaw[i]) / (2 * Math.PI)) * 2 * Math.PI; // no jumps, so it can be averaged
 const LAP = Math.round((yaw[N - 1] - yaw[0]) / (2 * Math.PI)) * 2 * Math.PI, turnAt = i => yaw[wrap(i)] + Math.floor(i / N) * LAP;
-const calm = yaw.map((_, i) => { let s = 0; for (let k = -14; k <= 14; k++) s += turnAt(i + k); return s / 29; }); // the drone's slower idea of "ahead"
+// Averages over `n` steps each way, weighted towards the middle.
+const ease = (f, n) => Array.from({ length: N }, (_, i) => { let s = 0, t = 0; for (let k = -n; k <= n; k++) { const w = 1 + Math.cos(Math.PI * k / (n + 1)); s += w * f(i + k); t += w; } return s / t; });
+const calm = ease(turnAt, 24); // the drone's slower idea of "ahead"
+// Metres the car really covers in each step: less than the middle of the road on the inside of a bend.
+export const REACH = Float32Array.from(R, (p, i) => p.distanceTo(R[wrap(i + 1)]));
+const slope = ease(i => { const a = R[wrap(i - 1)], b = R[wrap(i + 1)]; return Math.asin((b.y - a.y) / a.distanceTo(b)); }, 4), steer = ease(i => Math.atan(3.5 * (turnAt(i + 1) - turnAt(i - 1)) / (REACH[wrap(i)] + REACH[wrap(i - 1)])), 5);
 // Where the car is `i` steps round the lap: position, heading, slope, steering, and the drone's heading.
+// Everything runs through the steps as a curve, so nothing changes pace or direction with a jerk.
 export function along(i, out = { pos: V(0, 0, 0) }) {
-  const a = Math.floor(i), f = i - a, j = wrap(a), n = wrap(a + 1), mix = (x, y) => x + (y - x) * f, lap = q => Math.floor(q / N) * LAP;
-  out.pos.lerpVectors(R[j], R[n], f); out.yaw = mix(turnAt(a), turnAt(a + 1)); out.calm = mix(calm[j] + lap(a), calm[n] + lap(a + 1));
-  out.slope = Math.asin(mix(T[j].y, T[n].y)); out.steer = Math.atan(3.5 * (turnAt(a + 2) - turnAt(a - 2)) / (4 * STEP));
+  const a = Math.floor(i), f = i - a, w = [((2 - f) * f - 1) * f / 2, ((3 * f - 5) * f * f + 2) / 2, ((4 - 3 * f) * f + 1) * f / 2, (f - 1) * f * f / 2], turns = q => Math.floor(q / N) * LAP;
+  const mix = (list, lap) => { let s = 0; for (let k = 0; k < 4; k++) s += w[k] * (list[wrap(a - 1 + k)] + (lap ? turns(a - 1 + k) : 0)); return s; };
+  out.pos.set(0, 0, 0); for (let k = 0; k < 4; k++) out.pos.addScaledVector(R[wrap(a - 1 + k)], w[k]);
+  out.yaw = mix(yaw, true); out.calm = mix(calm, true); out.slope = mix(slope); out.steer = mix(steer);
   return out;
 }
+// How far round the lap each eighth of a step is, measured along the car's own path. The steps are closer
+// together on the inside of a bend, so the car is driven by distance and not by steps.
+const FINE = 8, FAR = new Float64Array(N * FINE + 1); { let p = along(0).pos.clone(); for (let j = 1; j <= N * FINE; j++) { const q = along(j / FINE).pos; FAR[j] = FAR[j - 1] + p.distanceTo(q); p = q; } }
+export const distance = i => { const n = Math.floor(i / N), a = (i - n * N) * FINE, j = Math.min(N * FINE - 1, Math.floor(a)); return n * FAR[N * FINE] + FAR[j] + (FAR[j + 1] - FAR[j]) * (a - j); };
+export const placeAt = d => {
+  const n = Math.floor(d / FAR[N * FINE]), r = d - n * FAR[N * FINE]; let a = 0, b = N * FINE;
+  while (b - a > 1) { const m = (a + b) >> 1; if (FAR[m] <= r) a = m; else b = m; }
+  return n * N + (a + (r - FAR[a]) / (FAR[b] - FAR[a])) / FINE;
+};
 export { N };
 // A place `w` metres to the right of the middle of the road.
 export const roadside = (i, w) => P[wrap(i)].clone().addScaledVector(S[wrap(i)], w);
@@ -237,7 +253,14 @@ export function buildSpa(renderer, small) {
   return { scene, ground, stops: STOPS, SUN,
     // Points the light, the detailed trees and the haze at what the camera sees. `size` is how far shadows reach;
     // `map` is the height of the overview, or 0 near the ground.
+    // Draws one of everything once, so nothing has to be sent to the graphics card in the middle of the lap.
+    warm(paint) {
+      const all = forest.flatMap(f => [f.near, f.cast, f.far]), was = all.map(o => [o.count, o.visible]), shown = extras.map(g => g.visible), culled = [];
+      scene.traverse(o => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }); all.forEach(o => { o.count = Math.min(1, o.count); o.visible = true; }); extras.forEach(g => { g.visible = true; });
+      paint(); culled.forEach(o => { o.frustumCulled = true; }); all.forEach((o, i) => { [o.count, o.visible] = was[i]; }); extras.forEach((g, i) => { g.visible = shown[i]; });
+    },
     aim(camera, focus, size, map) {
+      if (!map) size = 20 * 1.3 ** Math.ceil(Math.log(size / 20) / Math.log(1.3) - 1e-6); // sizes in fixed steps, or every shadow edge shimmers as the view widens
       eye.value.copy(map ? V(0, 1e5, 0) : camera.position); sky.position.copy(camera.position);
       // The shadow picture moves in whole pixels, so its edges do not crawl.
       const px = 2 * size / sun.shadow.mapSize.x, a = Math.round(focus.dot(X) / px) * px, b = Math.round(focus.dot(Y) / px) * px;
