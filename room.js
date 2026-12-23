@@ -111,7 +111,7 @@ function blanketRack(len, rows, cols) { // spare sets wrapped in electric tyre w
 }
 
 // Everything on the helmet is a slice of one sphere pushed into shape, so visor and stripes sit flush.
-function helmet() {
+export function helmet() {
   const g = group();
   const slice = (mat, r, p0 = 0, pl = PI * 2, t0 = 0, tl = PI) => {
     const geo = new THREE.SphereGeometry(1, 56, 32, p0, pl, t0, tl), p = geo.attributes.position;

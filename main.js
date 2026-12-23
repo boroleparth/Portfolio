@@ -14,7 +14,7 @@ const SECTIONS = [
     pick: ['steering'], pin: [0.4, 0.74, 0], cam: [2.0, 1.75, 0.5], at: [0.44, 1.5, 0], move: { steering: [0, 0.87, 0] }, turn: Math.PI, scale: 2.1 },
   { id: 'wing', say: 'What I work with', bubble: 'carbon', part: 'Front wing', title: 'Skills', text: 'The skills list is coming soon.',
     pick: ['wing'], pin: [2.62, 0.24, 0.45], cam: [4.5, 1.25, 1.9], at: [2.75, 0.3, 0], move: { wing: [0.55, 0.06, 0] } },
-  { id: 'helmet', say: 'Who I am', bubble: 'visor', part: 'Helmet', title: 'About Parth', text: 'A short introduction is coming soon.',
+  { id: 'helmet', say: 'Who I am', bubble: 'visor', part: 'Helmet', title: 'About Parth', text: 'Ride along for a lap of Spa. The car stops at seven corners, and each one tells part of the story.', act: 'Drive memory lane',
     pick: ['helmet'], pin: [1.0, 1.6, -2.25], cam: [2.2, 1.65, -1.15], at: [1.0, 1.36, -2.25], move: {} },
   { id: 'data', say: 'Computer-science lessons', bubble: 'monitor', part: 'Telemetry screens', title: 'Learn-bettR', text: 'A reels-style feed of computer-science lessons and reviews.', note: 'Accounts are invite-only.', link: 'https://boroleparth.github.io/Learn-bettR/', go: 'Open Learn-bettR',
     pick: ['data'], pin: [-4.0, 2.35, -1.2], cam: [0.75, 2.05, 0.2], at: [-4.0, 1.9, 0], move: {} },
@@ -28,7 +28,7 @@ const VIEWS = { home: [[6.7, 2.5, 4.3], [0, 0.98, -0.2]], apart: [[7.6, 3.1, 4.9
 
 // Buttons work with or without 3D.
 const card = $('#card');
-let open = -1, fly = () => {}, wake = () => {}, onShow = () => {}, race = null, seat = null, goRacing = () => {}, climbOut = () => {};
+let open = -1, fly = () => {}, wake = () => {}, onShow = () => {}, race = null, seat = null, goRacing = () => {}, climbOut = () => {}, lap = null, openLap = () => stories();
 function show(i, focus = true) {
   if (i >= SECTIONS.length) return goRacing();
   const from = open;
@@ -42,7 +42,7 @@ function show(i, focus = true) {
     card.querySelector('.text').textContent = s.text;
     card.querySelector('.note').textContent = s.note ?? '';
     card.querySelector('.note').hidden = !s.note;
-    a.hidden = !s.link; a.style.display = s.link ? '' : 'none';
+    a.hidden = !s.link; a.style.display = s.link ? '' : 'none'; $('#act').hidden = !s.act; $('#act').textContent = s.act ?? '';
     if (s.link) { a.href = s.link; a.textContent = s.go; }
     $('#back').textContent = seat?.on ? 'Close' : 'Garage';
     if (focus) card.querySelector('h1').focus({ preventScroll: true });
@@ -88,10 +88,18 @@ pins.forEach((b, i) => {
 });
 
 for (const el of [$('#list'), $('#pins')]) el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; if (touch && el.id === 'pins' && hover !== i) setHover(i); else show(i); });
+$('#act').onclick = () => openLap();
+// Without 3D, Memory lane is a plain list of its seven stories.
+async function stories() {
+  const { MEMORIES, fill } = await import('./memories.js'), box = $('#stories');
+  box.querySelector('ol').replaceChildren(...MEMORIES.map(m => { const li = document.createElement('li'), part = document.createElement('div'), name = document.createElement('p'); name.textContent = m.corner; fill(part, m); li.append(name, part); return li; }));
+  document.body.classList.add('reading'); box.querySelector('h1').focus();
+}
+$('#stories button').onclick = () => { document.body.classList.remove('reading'); $('#act').focus(); };
 $('#back').onclick = () => show(-1);
 $('#next').onclick = () => show((open + 1) % SECTIONS.length);
 $('#prev').onclick = () => show((open + SECTIONS.length - 1) % SECTIONS.length);
-addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (menuOpen()) { menu(false); dashes.focus(); } else if (race?.on) race.leave(); else if (open >= 0) show(-1); else if (seat?.on) climbOut(); });
+addEventListener('keydown', e => { if (lap?.on) return lap.key(e); if (e.key !== 'Escape') return; if (document.body.classList.contains('reading')) $('#stories button').click(); else if (menuOpen()) { menu(false); dashes.focus(); } else if (race?.on) race.leave(); else if (open >= 0) show(-1); else if (seat?.on) climbOut(); });
 
 // The menu stays open while trying out views, and closes for anything that leaves the garage view.
 const dashes = $('#dashes'), menu = on => dashes.setAttribute('aria-expanded', on), menuOpen = () => dashes.getAttribute('aria-expanded') === 'true';
@@ -202,10 +210,11 @@ async function start() {
   const uv = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
   const blend = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: shot.texture }, k: { value: 1 } }, vertexShader: uv, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
     fragmentShader: 'uniform sampler2D t; uniform float k; varying vec2 vUv; void main(){ gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(12.)), k); }' }));
-  const print = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: sum.texture }, r: { value: 1 } }, vertexShader: uv, depthTest: false, depthWrite: false,
-    fragmentShader: `uniform sampler2D t; uniform float r; varying vec2 vUv;
+  const print = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: sum.texture }, r: { value: 1 }, rush: { value: 0 } }, vertexShader: uv, depthTest: false, depthWrite: false,
+    fragmentShader: `uniform sampler2D t; uniform float r, rush; varying vec2 vUv;
       vec3 soft(float l, float s){ vec3 c = vec3(0.); vec2 px = exp2(l) / vec2(textureSize(t, 0)); for (int i = 0; i < 8; i++) { float a = float(i) * .7854; c += textureLod(t, vUv + vec2(cos(a), sin(a)) * px * s, l).rgb; } return c / 8.; }
       void main(){ vec3 c = texture2D(t, vUv).rgb;
+        if (rush > 0.) { float a = rush * .011 * smoothstep(.12, .6, length(vUv - .5)); for (int i = 1; i < 9; i++) c = mix(c, texture2D(t, .5 + (vUv - .5) * (1. - a * float(i))).rgb, 1. / float(i + 1)); } // speed blur towards the middle
         vec3 halo = soft(3., .9) * .4 + soft(4.5, .9) * .35 + soft(6., .9) * .25;
         c += max(halo - .9, 0.) * .16; // light bars bloom a little
         vec2 q = (vUv - .5) * vec2(min(r, 1.6), 1.); c *= 1. - .42 * smoothstep(.35, 1.15, length(q));
@@ -253,14 +262,14 @@ async function start() {
   const size = () => {
     W = innerWidth; H = innerHeight; renderer.setSize(W, H, false); resizeTargets(); camera.aspect = W / H; camera.updateProjectionMatrix(); wake();
   };
-  addEventListener('resize', () => { size(); if (!seat.on) fly(...(race?.view ? race.view : open >= 0 ? [SECTIONS[open].cam, SECTIONS[open].at] : VIEWS.home)); });
+  addEventListener('resize', () => { size(); lap?.on && lap.fit(); if (!seat.on) fly(...(race?.view ? race.view : open >= 0 ? [SECTIONS[open].cam, SECTIONS[open].at] : VIEWS.home)); });
 
   // Pointing and clicking. A drag is not a click.
   const ray = new THREE.Raycaster(), pt = new THREE.Vector2(); let down = null, mouse = null;
   ray.firstHitOnly = true;
   const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
   const find = e => {
-    if (race?.on || seat?.on) return -1;
+    if (race?.on || seat?.on || lap?.on) return -1;
     const r = canvas.getBoundingClientRect();
     pt.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     ray.setFromCamera(pt, camera);
@@ -271,8 +280,8 @@ async function start() {
   canvas.addEventListener('pointermove', e => { mouse = e.pointerType === 'mouse' && !e.buttons ? e : null; });
   canvas.addEventListener('pointerleave', () => { mouse = null; if (!pins.some(b => b.matches(':hover'))) aim(-1); });
   // Grabbing the scene mid-move hands control straight to the visitor.
-  addEventListener('pointerdown', e => { if (trip && e.target === canvas && !race.on) { trip = null; orbit.enabled = true; } }, true);
-  canvas.addEventListener('wheel', () => { if (trip && !race.on) { trip = null; orbit.enabled = true; } }, { capture: true, passive: true });
+  addEventListener('pointerdown', e => { if (trip && e.target === canvas && !race.on && !lap?.on) { trip = null; orbit.enabled = true; } }, true);
+  canvas.addEventListener('wheel', () => { if (trip && !race.on && !lap?.on) { trip = null; orbit.enabled = true; } }, { capture: true, passive: true });
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const i = find(e); if (touch && i !== hover && open < 0) setHover(i); else if (i >= 0 && i !== open) show(i, false); } down = null; });
 
@@ -342,8 +351,32 @@ async function start() {
     return busy;
   }
   let lag = 0.016, moved = 0, rested = 0;
+  // Memory lane has its own scene and camera, and is only fetched when someone opens it. The garage waits, untouched.
+  const drawLap = (world, cam, rush) => {
+    renderer.setRenderTarget(quick); renderer.render(world, cam); const auto = renderer.autoClear; renderer.autoClear = false;
+    blend.material.uniforms.t.value = quick.texture; blend.material.uniforms.k.value = 1; print.material.uniforms.rush.value = rush;
+    renderer.setRenderTarget(sum); blend.render(renderer); renderer.setRenderTarget(null); renderer.autoClear = auto; print.render(renderer); print.material.uniforms.rush.value = 0;
+  };
+  let sharp = 1, opening = false; const resolve = d => { sharp = d; quick.setSize(Math.ceil(W * d), Math.ceil(H * d)); lap.redraw(); };
+  openLap = async () => {
+    if (opening || lap?.on) return; opening = true; const w = $('#wait'); w.textContent = 'Opening the circuit'; w.classList.remove('done');
+    try {
+      const { makeLap } = await import('./lap.js'); await new Promise(r => setTimeout(r, 60));
+      lap ??= makeLap({ renderer, car, parts: carParts, hidden: [carParts.engine, carParts.gearbox], calm, small, draw: drawLap, size: () => ({ w: W, h: H }), cut: flash, contact: () => show(SECTIONS.findIndex(s => s.id === 'radio')),
+        onLeave: focus => { orbit.enabled = !seat.on && !trip; resizeTargets(); renderer.shadowMap.needsUpdate = partsMoved = true; wake(); step(0); expose(); labels(); if (focus) $('#act').focus({ preventScroll: true }); } });
+      orbit.enabled = false; await lap.enter(); lag = 0.016; moved = 0; resolve(1); lap.paint();
+    } catch (err) { console.error(err); lap?.on && lap.leave(); stories(); }
+    w.classList.add('done'); opening = false;
+  };
+  function lapFrame(real) {
+    lap.step(Math.min(real, 0.05)); if (!lap.paint()) return;
+    // Fewer pixels on slower machines, more on faster ones once the first stop shows there is room.
+    lag = lag * 0.92 + Math.min(real, 0.2) * 0.08; if (++moved < 25) return;
+    if (lag > 0.022 && sharp > 0.55) { resolve(Math.max(0.55, sharp * 0.82)); moved = 0; } else if (lag < 0.0185 && sharp === 1 && lap.mode === 'stop' && devicePixelRatio > 1) { resolve(Math.min(1.5, devicePixelRatio)); moved = 0; }
+  }
   function frame() {
     timer.update();
+    if (lap?.on) { if (!opening) lapFrame(timer.getDelta()); return; }
     if (mouse && !trip) { const i = find(mouse); canvas.classList.toggle('hit', i >= 0); aim(i); mouse = null; }
     const real = timer.getDelta(), busy = step(Math.min(real, 0.05), real);
     if (busy) wake();
@@ -370,15 +403,15 @@ async function start() {
   $('#climb').onclick = () => { setApart(false); setHover(-1); trip = null; seat.enter(); };
   climbOut = () => seat.leave(() => { settleHome(); $('#dashes').focus({ preventScroll: true }); });
   $('#out').onclick = () => climbOut(); $('#seatgo').onclick = () => goRacing();
-  const lamps = M.glow.color.clone();
-  race = makeRace({ THREE, car, parts, shade, tyreMaps: tyreMaps(), rack: parts.rack.userData.rack, mats: Object.keys(carParts).flatMap(k => now[k].mats), calm, seat, jump: (...v) => { fly(...(v.length ? v : VIEWS.home)); trip.t = 1; $('#cut').classList.remove('run'); void $('#cut').offsetWidth; $('#cut').classList.add('run'); }, wake: () => { partsMoved = true; wake(); },
+  const lamps = M.glow.color.clone(), flash = () => { $('#cut').classList.remove('run'); void $('#cut').offsetWidth; $('#cut').classList.add('run'); };
+  race = makeRace({ THREE, car, parts, shade, tyreMaps: tyreMaps(), rack: parts.rack.userData.rack, mats: Object.keys(carParts).flatMap(k => now[k].mats), calm, seat, jump: (...v) => { fly(...(v.length ? v : VIEWS.home)); trip.t = 1; flash(); }, wake: () => { partsMoved = true; wake(); },
     fly: (...v) => fly(...(v.length ? v : VIEWS.home)),
     setDim: v => { if (v === dim) return; dim = v; scene.environmentIntensity = 0.7 * v; M.glow.color.copy(lamps).multiplyScalar(v * v); } });
   goRacing = () => { if (open >= 0) show(-1, false); setApart(false); setHover(-1); race.begin(); };
   $('#go').onclick = goRacing;
   size();
   { const [c, a] = VIEWS.home, t = new THREE.Vector3(...a); place(new THREE.Spherical().setFromVector3(new THREE.Vector3(...c).sub(t).multiplyScalar(spread())), t); orbit.maxDistance = Math.max(11, camera.position.length() * 1.3); }
-  window.garage = { THREE, scene, car, room, renderer, camera, parts, race, seat, settle(n = 28) { if (trip) trip.t = 1; for (let i = 0; i < 90; i++) step(0.05); wake(); for (let i = 0; i < n; i++) expose(); labels(); }, expose, step, labels, wake: () => wake(), get count() { return count; }, get shots() { return shots; }, tick(dt) { step(dt); if (count) expose(); }, stop() { renderer.setAnimationLoop(null); } };
+  window.garage = { THREE, scene, car, room, renderer, camera, parts, race, seat, get lap() { return lap; }, openLap: () => openLap(), settle(n = 28) { if (trip) trip.t = 1; for (let i = 0; i < 90; i++) step(0.05); wake(); for (let i = 0; i < n; i++) expose(); labels(); }, expose, step, labels, wake: () => wake(), get count() { return count; }, get shots() { return shots; }, tick(dt) { step(dt); if (count) expose(); }, stop() { renderer.setAnimationLoop(null); } };
   // Prepare both ways of drawing behind the loading screen, so neither causes a hitch later.
   step(0.05); wake(); expose(); expose(); wake(); setTimeout(plant, 300);
   if (!location.hash.includes('still')) renderer.setAnimationLoop(frame);
